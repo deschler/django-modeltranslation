@@ -92,6 +92,17 @@ backward compatibility:
     font-size: 1.8rem;
 }
 
+/* Tabs whose translation is still empty */
+.ui-tabs .ui-tabs-nav li.ui-tab-is-empty a::after {
+    content: "*";
+    margin-left: .25em;
+    color: var(--error-fg, #ba2121);
+}
+/* A tab with validation errors already shows a marker, do not stack another one */
+.ui-tabs .ui-tabs-nav li.ui-tab-is-empty.ui-tab-has-errors a::after {
+    content: none;
+}
+
 .inline-group .tabular .ui-tabs .ui-tabs-panel {
     padding: 5px;
 }

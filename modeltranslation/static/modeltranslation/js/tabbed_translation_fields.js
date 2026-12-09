@@ -25,7 +25,8 @@ var google, django, gettext;
         "tabUlClass": "",
         "tabLiClass": "",
         "tabAClass": "",
-        "tabErrorClass": "ui-tab-has-errors"
+        "tabErrorClass": "ui-tab-has-errors",
+        "tabEmptyClass": "ui-tab-is-empty"
       },
       "jazzmin": {
         "mainHeader": () => $("#content-main").find(".card-title:first"),
@@ -33,7 +34,8 @@ var google, django, gettext;
         "tabUlClass": "nav nav-tabs",
         "tabLiClass": "nav-item",
         "tabAClass": "nav-link",
-        "tabErrorClass": "ui-tab-has-errors"
+        "tabErrorClass": "ui-tab-has-errors",
+        "tabEmptyClass": "ui-tab-is-empty"
       }
     }
 
@@ -48,6 +50,108 @@ var google, django, gettext;
       } catch (e) {
         return langTag;
       }
+    }
+
+    function isEmptyValue(el) {
+      var $el = $(el),
+        value;
+      if ($el.is("input")) {
+        value = $el.val();
+        return typeof value === "string" && value.trim() === "";
+      }
+      if ($el.is("textarea")) {
+        value = $el.val();
+        return typeof value === "string" && value.trim() === "";
+      }
+      if ($el.is("select")) {
+        value = $el.val();
+        if ($.isArray(value)) {
+          return value.length === 0;
+        }
+        return !value;
+      }
+      if ($el.is("iframe")) {
+        // Rich text editors (e.g. django-tinymce) keep the content in an
+        // iframe, a blank rich text field has no text and no markup.
+        try {
+          var body = $el.contents().find("body");
+          return body.text().trim() === "" && body.html().trim() === "";
+        } catch (e) {
+          return false;
+        }
+      }
+      return false;
+    }
+
+    // Only these elements carry a value the user can leave empty. Hidden
+    // inputs hold ids, file inputs never expose their value, checkboxes and
+    // radios have no notion of an empty value and would produce false
+    // positives, so they are ignored.
+    function isValueField(el) {
+      var $el = $(el);
+      if ($el.is("iframe")) {
+        return true;
+      }
+      if ($el.is("input")) {
+        var type = ($el.attr("type") || "text").toLowerCase();
+        return (
+          type !== "hidden" &&
+          type !== "file" &&
+          type !== "checkbox" &&
+          type !== "radio"
+        );
+      }
+      return $el.is("textarea, select");
+    }
+
+    function isEmptyPanel(panel) {
+      var $fields = panel.find("input, textarea, select, iframe").filter(function () {
+        return isValueField(this);
+      });
+      if (!$fields.length) {
+        return false;
+      }
+      return (
+        $fields.length ===
+        $fields.filter(function () {
+          return isEmptyValue(this);
+        }).length
+      );
+    }
+
+    /**
+     * Marks the language tabs of a single field whose translation is still
+     * missing. A tab counts as missing only when another language of the same
+     * field has content, so a field left blank in every language (a common
+     * case for optional fields) does not flag anything.
+     */
+    function trackEmptyTabs(entries) {
+      if (window.MODELTRANSLATION_MARK_EMPTY_TRANSLATIONS === false) {
+        return;
+      }
+
+      var update = function () {
+        var states = $.map(entries, function (entry) {
+          return isEmptyPanel(entry.panel);
+        });
+        var anyFilled = $.inArray(false, states) !== -1;
+        $.each(entries, function (idx, entry) {
+          entry.tab.toggleClass(
+            selectors["tabEmptyClass"],
+            states[idx] && anyFilled
+          );
+        });
+      };
+
+      update();
+      // Keep the markers in sync while the fields are edited. Rich text
+      // editors do not emit events on the iframe itself, so their initial
+      // state is used.
+      $.each(entries, function (idx, entry) {
+        entry.panel
+          .find("input, textarea, select")
+          .on("input change", update);
+      });
     }
 
     var TranslationField = function (options) {
@@ -222,7 +326,8 @@ var google, django, gettext;
         var tabsContainer = $("<div></div>"),
           tabsList = $(`<ul class='${selectors["tabUlClass"]}'></ul>`),
           insertionPoint,
-          activeTab = getActiveTabIndex(lang);
+          activeTab = getActiveTabIndex(lang),
+          emptyTabEntries = [];
         tabsContainer.append(tabsList);
         $.each(lang, function (lang, el) {
           var container = selectors["tabContainer"](el),
@@ -263,11 +368,13 @@ var google, django, gettext;
           );
           tabsList.append(tab);
           tabsContainer.append(panel);
+          emptyTabEntries.push({ tab: tab, panel: panel });
           if (container.hasClass("errors")) {
             activeTab = tabsList.find("li").length - 1;
             tab.addClass(selectors["tabErrorClass"]);
           }
         });
+        trackEmptyTabs(emptyTabEntries);
         insertionPoint.el[insertionPoint.insert](tabsContainer);
         tabsContainer.tabs({
           active: activeTab,
@@ -419,7 +526,8 @@ var google, django, gettext;
         var tabsContainer = $("<td></td>"),
           tabsList = $("<ul></ul>"),
           insertionPoint,
-          activeTab = getActiveTabIndex(lang);
+          activeTab = getActiveTabIndex(lang),
+          emptyTabEntries = [];
         tabsContainer.append(tabsList);
 
         $.each(lang, function (lang, el) {
@@ -467,11 +575,13 @@ var google, django, gettext;
           );
           tabsList.append($tab);
           tabsContainer.append($panel);
+          emptyTabEntries.push({ tab: $tab, panel: $panel });
           if ($container.hasClass("errors")) {
             activeTab = tabsList.find("li").length - 1;
             tab.addClass(selectors["tabErrorClass"]);
           }
         });
+        trackEmptyTabs(emptyTabEntries);
         insertionPoint.el[insertionPoint.insert](tabsContainer);
         tabsContainer.tabs({
           active: activeTab,
