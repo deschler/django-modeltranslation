@@ -290,6 +290,29 @@ classes like this:
     class NewsAdmin(TabbedTranslationAdmin):
         pass
 
+Missing translations in tabs
+****************************
+
+.. versionadded:: 0.21
+
+The tabbed admin classes mark a language tab when that language has no value
+but another language of the same field does. The marker is a ``*`` next to the
+language code, so untranslated languages are visible without opening every
+tab. A field that is empty in all languages is not marked, which keeps optional
+fields quiet.
+
+The markers are updated while typing, and they are only applied by the tabbed
+admin classes - plain ``TranslationAdmin`` keeps its previous behaviour.
+
+In order to turn the markers off, customize your admin base page
+(i.e. ``admin/base_site.html``) adding this:
+
+.. code-block:: html
+
+    <script>
+        window.MODELTRANSLATION_MARK_EMPTY_TRANSLATIONS = false
+    </script>
+
 
 ``TranslationAdmin`` Options
 ----------------------------
