@@ -387,7 +387,12 @@ class MultilingualQuerySet(QuerySet[_T]):
             new_key = rewrite_lookup_key(self.model, key)
             del kwargs[key]
             kwargs[new_key] = self._rewrite_f(val)
-        return super().update(**kwargs)
+        # `_post_init` puts the model's default ordering into `query.order_by` so that it can
+        # be rewritten. An update has no use for it, and on MySQL the update of a multi-table
+        # inheritance model turns it into a statement with a bare ORDER BY (#703).
+        queryset = self._chain()
+        queryset.query.clear_ordering(force=False)
+        return super(MultilingualQuerySet, queryset).update(**kwargs)
 
     update.alters_data = True
 

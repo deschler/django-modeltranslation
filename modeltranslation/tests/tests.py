@@ -2668,6 +2668,29 @@ class TestManager(ModeltranslationTestBase):
             assert n.visits_en == 11
             assert n.visits_de == 22
 
+    def test_update_leaves_the_default_ordering_out_of_the_statement(self):
+        """#703: the default ordering must not reach the update query (on MySQL a multi-table
+        inheritance model got an UPDATE with a bare ORDER BY)."""
+        from unittest import mock
+
+        from django.db.models.sql.compiler import SQLUpdateCompiler
+
+        models.ManagerTestModel.objects.create(title="a", visits=1)
+        seen = []
+        original = SQLUpdateCompiler.as_sql
+
+        def record(compiler):
+            seen.append(tuple(compiler.query.order_by))
+            return original(compiler)
+
+        queryset = models.ManagerTestModel.objects.filter(visits=1)
+        with mock.patch.object(SQLUpdateCompiler, "as_sql", record):
+            assert queryset.update(visits=2) == 1
+        assert seen
+        assert all(order_by == () for order_by in seen), seen
+        # the queryset itself keeps the default ordering for its other uses
+        assert queryset.query.order_by
+
     def test_update_with_transform(self):
         """
         update() should not crash on Transform expressions (e.g. Length()),
