@@ -20,6 +20,7 @@ from django.db.models import (
 from django.db.models import Index, Q, UniqueConstraint
 from django.db.models.base import ModelBase
 from django.db.models.deletion import Collector
+from django.db.models.manager import ManagerDescriptor
 from django.db.models.signals import post_init
 from django.utils.functional import cached_property
 
@@ -263,9 +264,10 @@ def add_translation_fields(model: type[Model], opts: TranslationOptions) -> None
 
 def patch_manager_class(manager):
     if isinstance(manager, MultilingualManager):
-        return
+        return manager
     if manager.__class__ is Manager:
         manager.__class__ = MultilingualManager
+        return manager
     else:
 
         class NewMultilingualManager(
@@ -299,7 +301,16 @@ def patch_manager_class(manager):
                     )
                 return False
 
-        manager.__class__ = NewMultilingualManager
+        try:
+            manager.__class__ = NewMultilingualManager
+        except TypeError:
+            # Custom managers whose C object layout differs from Manager
+            # (e.g. inheriting from a Generic[...] mixin before Manager)
+            # cannot be reassigned via __class__.
+            new_manager = NewMultilingualManager.__new__(NewMultilingualManager)
+            new_manager.__dict__.update(manager.__dict__)
+            return new_manager
+        return manager
 
 
 def add_manager(model: type[Model]) -> None:
@@ -313,23 +324,32 @@ def add_manager(model: type[Model]) -> None:
         return
     # Make all managers local for this model to fix patching parent model managers
     added = set(model._meta.managers) - set(model._meta.local_managers)
-    model._meta.local_managers = model._meta.managers  # type: ignore[assignment]
+    model._meta.local_managers = list(model._meta.managers)  # type: ignore[assignment]
 
-    for current_manager in model._meta.local_managers:
+    for idx, current_manager in enumerate(model._meta.local_managers):
         prev_class = current_manager.__class__
-        patch_manager_class(current_manager)
+        patched_manager = patch_manager_class(current_manager)
+        if patched_manager is not current_manager:
+            model._meta.local_managers[idx] = patched_manager
+            setattr(model, patched_manager.name, ManagerDescriptor(patched_manager))
         if current_manager in added:
             # Since default_manager is fetched by order of creation, any manager
             # moved from parent class to child class needs to receive a new creation_counter
             # in order to be ordered after the original local managers
-            current_manager._set_creation_counter()
-        if model._default_manager.__class__ is prev_class:
+            patched_manager._set_creation_counter()
+        if (
+            model._default_manager.__class__ is prev_class
+            and model._default_manager is not current_manager
+        ):
             # Normally model._default_manager is a reference to one of model's managers
             # (and would be patched by the way).
             # However, in some rare situations (mostly proxy models)
             # model._default_manager is not the same instance as one of managers, but it
             # share the same class.
-            model._default_manager.__class__ = current_manager.__class__
+            try:
+                model._default_manager.__class__ = patched_manager.__class__
+            except TypeError:
+                pass
 
     model._meta.__class__ = MultilingualOptions
     model._meta._expire_cache()
