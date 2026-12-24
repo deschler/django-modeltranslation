@@ -3035,6 +3035,49 @@ class TestManager(ModeltranslationTestBase):
         assert isinstance(qs, models.CustomQuerySet)
         assert isinstance(qs, MultilingualQuerySet)
 
+    def test_generic_mixin_custom_manager(self):
+        from typing import Generic, TypeVar
+
+        from django.db import models as dj_models
+
+        from modeltranslation.manager import MultilingualManager
+        from modeltranslation.translator import TranslationOptions, translator
+
+        _T = TypeVar("_T", bound=dj_models.Model)
+
+        class CustomGenericMixin(Generic[_T]):
+            def active_titles(self):
+                return self.get_queryset()  # type: ignore[attr-defined]
+
+        class CustomGenericManager(CustomGenericMixin[_T], dj_models.Manager[_T]):
+            pass
+
+        class GenericManagerAbstractModel(dj_models.Model):
+            title = dj_models.CharField(max_length=255)
+            objects = CustomGenericManager()
+
+            class Meta:
+                app_label = "tests"
+                abstract = True
+
+        class GenericManagerConcreteModel(GenericManagerAbstractModel):
+            class Meta:
+                app_label = "tests"
+
+        class GenericManagerTranslationOptions(TranslationOptions):
+            fields = ("title",)
+
+        translator.register(GenericManagerConcreteModel, GenericManagerTranslationOptions)
+        try:
+            assert isinstance(GenericManagerConcreteModel.objects, MultilingualManager)
+            assert isinstance(GenericManagerConcreteModel.objects, CustomGenericManager)
+            assert isinstance(GenericManagerConcreteModel._default_manager, MultilingualManager)
+            assert isinstance(GenericManagerConcreteModel._default_manager, CustomGenericManager)
+            assert isinstance(GenericManagerConcreteModel._meta.default_manager, MultilingualManager)
+            assert hasattr(GenericManagerConcreteModel.objects, "active_titles")
+        finally:
+            translator.unregister(GenericManagerConcreteModel)
+
     def test_creation(self):
         """Test if field are rewritten in create."""
         assert "en" == get_language()
