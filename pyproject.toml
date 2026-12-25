@@ -107,6 +107,7 @@ include = ["modeltranslation/**"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["modeltranslation"]
+exclude = ["modeltranslation/tests"]
 
 [tool.hatch.build.targets.wheel.package-data]
 modeltranslation = [
