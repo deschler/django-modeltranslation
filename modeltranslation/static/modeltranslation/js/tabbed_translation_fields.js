@@ -533,10 +533,8 @@ var google, django, gettext;
           .filter(":parents(.empty-form)"),
       });
       var languages = getLanguages($(".mt").filter("input, textarea, select"));
-      MainSwitch.init(
-        languages,
-        createTabs(grouper.groupedTranslations)
-      );
+      var tabs = createTabs(grouper.groupedTranslations);
+      MainSwitch.init(languages, tabs);
 
       // Note: The add another functionality in admin is injected through inline javascript,
       // here we have to run after that (and after all other ready events just to be sure).
@@ -549,14 +547,26 @@ var google, django, gettext;
         var tabularInlineGroup = new TabularInlineGroup({
           id: $(this).parent().attr("id"),
         });
-        MainSwitch.update(
-          createTabularTabs(tabularInlineGroup.getAllGroupedTranslations())
+        var tabularTabs = createTabularTabs(
+          tabularInlineGroup.getAllGroupedTranslations()
         );
+        MainSwitch.update(tabularTabs);
+        tabs = tabs.concat(tabularTabs);
 
         $(document).ready(function () {
-            handleTabularAddAnotherInline(tabularInlineGroup);
+          handleTabularAddAnotherInline(tabularInlineGroup);
         });
       });
+
+      document.dispatchEvent(
+        new CustomEvent("modeltranslation:init", {
+          bubbles: true,
+          detail: {
+            languages: languages,
+            tabs: tabs,
+          },
+        })
+      );
     }
 
     function getLanguages (mtFields) {

@@ -290,6 +290,14 @@ classes like this:
     class NewsAdmin(TabbedTranslationAdmin):
         pass
 
+Once ``tabbed_translation_fields.js`` finishes initializing translation tabs
+on a change form, it dispatches a bubbling ``modeltranslation:init`` event on
+``document`` with ``event.detail`` containing ``languages`` and ``tabs``::
+
+    document.addEventListener("modeltranslation:init", function (event) {
+        console.log(event.detail.languages, event.detail.tabs);
+    });
+
 
 ``TranslationAdmin`` Options
 ----------------------------
